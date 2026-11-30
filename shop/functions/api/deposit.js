@@ -1,8 +1,8 @@
 import { json, CORS_PREFLIGHT, ALLOWED, mobilePush, sbHeaders, sbUrl } from "../_shared.js";
 
 // POST /api/deposit { token, amount, country, operator, phone } : depot dans le portefeuille (client, vendeur ou livreur)
-// par Mobile Money FedaPay. Le jeton de session identifie le portefeuille ; la base verifie le jeton et le montant
-// (500 a 500 000 F). Le credit du solde n'a lieu qu'apres confirmation de FedaPay (webhook ou /api/verify).
+// par Mobile Money FeexPay. Le jeton de session identifie le portefeuille ; la base verifie le jeton et le montant
+// (500 a 500 000 F). Le credit du solde n'a lieu qu'apres confirmation de FeexPay (webhook ou /api/verify).
 export const onRequestOptions = () => CORS_PREFLIGHT();
 
 // Garde la raison d'un echec sur le depot (colonne deposits.error) : visible dans la base, sans fouiller les logs.
@@ -18,7 +18,7 @@ async function recordFailure(env, depositId, message) {
 
 export async function onRequestPost({ request, env }) {
   try {
-    if (!env.FEDAPAY_SECRET_KEY || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    if (!env.FEEXPAY_API_KEY || !env.FEEXPAY_SHOP_ID || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
       return json({ ok: false, error: "Paiement non configure" }, 500);
     }
     const body = await request.json().catch(() => ({}));
@@ -31,7 +31,7 @@ export async function onRequestPost({ request, env }) {
     if (!token || token.length > 200) return json({ ok: false, error: "Connecte-toi a ton portefeuille" }, 401);
     if (!(amount >= 500 && amount <= 500000)) return json({ ok: false, error: "Depot entre 500 et 500 000 F" }, 400);
     if (!ALLOWED[country] || !ALLOWED[country].includes(operator)) return json({ ok: false, error: "Pays ou operateur invalide" }, 400);
-    if (phone.length < 8 || phone.length > 10) return json({ ok: false, error: "Numero de telephone invalide" }, 400);
+    if (phone.length < 8 || phone.length > 13) return json({ ok: false, error: "Numero de telephone invalide" }, 400);
 
     // 1) la base cree le depot (verifie le jeton et le montant)
     const sr = await fetch(sbUrl(env, "/rest/v1/rpc/start_deposit"), {
@@ -43,14 +43,15 @@ export async function onRequestPost({ request, env }) {
     if (!sd || sd.ok !== true) return json({ ok: false, error: (sd && sd.error) || "Depot impossible" }, 400);
 
     // 2) demande Mobile Money envoyee sur le telephone
-    let txId;
+    let txRef;
     try {
-      txId = await mobilePush(env, {
+      txRef = await mobilePush(env, {
         amount: Math.round(Number(sd.amount)),
         description: "Depot portefeuille MeGo",
         phone,
         country,
         operator,
+        callbackInfo: { kind: "deposit", deposit_id: sd.deposit_id },
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Paiement indisponible";
@@ -58,19 +59,19 @@ export async function onRequestPost({ request, env }) {
       return json({ ok: false, error: msg }, 502);
     }
 
-    // 3) on memorise la transaction sur le depot (la confirmation arrive par le webhook ou /api/verify)
+    // 3) on memorise la reference sur le depot (la confirmation arrive par le webhook ou /api/verify)
     const ar = await fetch(sbUrl(env, "/rest/v1/rpc/attach_deposit"), {
       method: "POST",
       headers: sbHeaders(env),
-      body: JSON.stringify({ p_deposit_id: sd.deposit_id, p_ref: String(txId) }),
+      body: JSON.stringify({ p_deposit_id: sd.deposit_id, p_ref: String(txRef) }),
     });
     const att = await ar.json().catch(() => ({}));
     if (!att || att.ok !== true) {
-      // la demande est deja partie chez FedaPay : on garde la reference pour que le webhook puisse quand meme crediter
+      // la demande est deja partie chez FeexPay : on garde la reference pour que le webhook puisse quand meme crediter
       return json({ ok: false, error: (att && att.error) || "Depot non enregistre" }, 500);
     }
 
-    return json({ ok: true, deposit_id: sd.deposit_id, transactionId: txId, message: "Demande envoyee sur ton telephone. Valide avec ton code." });
+    return json({ ok: true, deposit_id: sd.deposit_id, transactionId: txRef, message: "Demande envoyee sur ton telephone. Valide avec ton code." });
   } catch (e) {
     return json({ ok: false, error: e instanceof Error ? e.message : "Erreur serveur" }, 500);
   }

@@ -1,44 +1,49 @@
-import { json, fedaBase, sbHeaders, sbUrl, hmacHex, safeEqual } from "../_shared.js";
+import { json, feexMode, feexStatus, sbHeaders, sbUrl, safeEqual } from "../_shared.js";
 
-// POST /api/webhook : webhook FedaPay (a declarer dans FedaPay : https://<ton-site>/api/webhook).
-// Signature : en-tete X-FEDAPAY-SIGNATURE = "t=...,v1=..." ; HMAC-SHA256 de "<t>.<corps brut>" avec le secret du webhook (comme Chap-money).
-// En plus, on RE-VERIFIE la transaction chez FedaPay (statut + montant) avant de valider une commande, un depot de portefeuille OU un abonnement IA.
+// POST /api/webhook : webhook FeexPay.
+// A declarer dans le tableau de bord FeexPay > Webhooks : https://<ton-site>/api/webhook
+//   - evenements : transaction.successful (et payout.* si tu veux, ils sont ignores ici)
+//   - authentification : Bearer, avec comme secret la valeur de FEEXPAY_WEBHOOK_SECRET
+// FeexPay envoie le statut final une seule fois. Avant de valider une commande, un depot de portefeuille ou un
+// abonnement IA, on RE-VERIFIE la transaction chez FeexPay (statut + montant).
 export async function onRequestPost({ request, env }) {
-  const secret = env.FEDAPAY_WEBHOOK_SECRET;
-  if (!secret || !env.FEDAPAY_SECRET_KEY) return json({ error: "Secrets FedaPay non configures" }, 500);
+  const secret = env.FEEXPAY_WEBHOOK_SECRET;
+  if (!secret || !env.FEEXPAY_API_KEY) return json({ error: "Secrets FeexPay non configures" }, 500);
 
-  const raw = await request.text();
-  const header = request.headers.get("x-fedapay-signature") ?? "";
-  const parts = Object.fromEntries(header.split(",").map((p) => p.trim().split("=")));
-  const t = parts.t;
-  const v1 = (parts.v1 ?? "").toLowerCase();
-  if (!t || !v1 || !safeEqual(v1, await hmacHex(secret, `${t}.${raw}`))) return json({ error: "Signature invalide" }, 401);
+  const auth = request.headers.get("authorization") ?? "";
+  if (!safeEqual(auth, `Bearer ${secret}`)) return json({ error: "Non autorise" }, 401);
 
   let payload;
   try {
-    payload = JSON.parse(raw);
+    payload = await request.json();
   } catch {
     return json({ error: "JSON invalide" }, 400);
   }
 
-  const event = String(payload.event ?? payload.name ?? "");
-  if (event !== "transaction.approved") return json({ received: true, ignored: event });
+  // Jamais traiter un evenement sandbox comme un paiement reel (et inversement).
+  const sandboxEvent = String(payload.env ?? "").toLowerCase() === "sandbox";
+  if (sandboxEvent !== (feexMode(env) === "sandbox")) return json({ received: true, ignored: "env" });
 
-  const data = payload.data ?? payload.entity ?? {};
-  const tx = data["v1/transaction"] ?? data.transaction ?? data;
-  const id = tx?.id;
-  if (!id) return json({ error: "Transaction manquante" }, 400);
+  // Les retraits (payouts) sont suivis par le service mego-payouts, pas ici.
+  if (String(payload.type ?? "").toLowerCase() === "payout") return json({ received: true, ignored: "payout" });
 
-  const vr = await fetch(`${fedaBase(env)}/transactions/${id}`, { headers: { Authorization: `Bearer ${env.FEDAPAY_SECRET_KEY}` } });
-  const vd = await vr.json().catch(() => ({}));
-  const real = vd["v1/transaction"] ?? vd.transaction ?? vd;
-  if (!vr.ok || real?.status !== "approved") return json({ error: "Transaction non approuvee chez FedaPay" }, 409);
+  const status = String(payload.status ?? "").toUpperCase();
+  if (status !== "SUCCESSFUL") return json({ received: true, ignored: status || "statut" });
+
+  const reference = String(payload.reference ?? "");
+  if (!reference) return json({ error: "Reference manquante" }, 400);
+
+  const real = await feexStatus(env, reference);
+  // FeexPay indisponible : 503 => FeexPay retente une fois (une reponse 4xx serait definitive).
+  if (real.error && real.error >= 500) return json({ error: "FeexPay indisponible" }, 503);
+  if (real.status !== "SUCCESSFUL") return json({ error: "Transaction non reussie chez FeexPay" }, 409);
+  const amount = real.amount ?? Number(payload.amount);
 
   const call = async (fn) => {
     const r = await fetch(sbUrl(env, `/rest/v1/rpc/${fn}`), {
       method: "POST",
       headers: sbHeaders(env),
-      body: JSON.stringify({ p_ref: String(id), p_amount: Number(real.amount) }),
+      body: JSON.stringify({ p_ref: reference, p_amount: amount }),
     });
     return { ok: r.ok, out: await r.json().catch(() => ({})) };
   };

@@ -1,4 +1,7 @@
-// Outils communs des fonctions Cloudflare Pages (paiement FedaPay + assistant IA). Les secrets viennent de Cloudflare Pages > Settings > Variables et secrets.
+// Utilitaires communs des fonctions Cloudflare Pages (paiement FeexPay + assistant IA).
+// Secrets : Cloudflare Pages > Settings > Variables et secrets
+//   FEEXPAY_API_KEY, FEEXPAY_SHOP_ID, FEEXPAY_MODE (sandbox | live), FEEXPAY_WEBHOOK_SECRET,
+//   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 export function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -16,75 +19,112 @@ export const CORS_PREFLIGHT = () =>
     },
   });
 
-// Operateurs FedaPay sans redirection, par pays (identiques a Chap-money)
+// Pays -> operateurs acceptes (noms utilises par l'application).
+// "momo_test" = numero de test, uniquement en mode sandbox.
 export const ALLOWED = {
   bj: ["mtn_open", "moov", "sbin", "momo_test"],
   tg: ["moov_tg", "togocel", "momo_test"],
   ci: ["mtn_ci", "momo_test"],
-  ne: ["airtel_ne", "momo_test"],
   sn: ["free_sn", "momo_test"],
-  gn: ["mtn_open_gn", "momo_test"],
 };
 
-export const fedaBase = (env) =>
-  (env.FEDAPAY_MODE || "sandbox") === "live" ? "https://api.fedapay.com/v1" : "https://sandbox-api.fedapay.com/v1";
+// Nom de l'operateur dans l'application -> canal FeexPay (requesttopay/<canal>)
+const CHANNEL = {
+  mtn_open: "mtn",
+  moov: "moov",
+  sbin: "celtiis_bj",
+  moov_tg: "moov_tg",
+  togocel: "togocom_tg",
+  mtn_ci: "mtn_ci",
+  free_sn: "free_sn",
+};
+const DIAL = { bj: "229", tg: "228", ci: "225", sn: "221" };
 
-export async function fedapay(env, path, body) {
-  if (!env.FEDAPAY_SECRET_KEY) throw new Error("FEDAPAY_SECRET_KEY non configuree");
-  const r = await fetch(`${fedaBase(env)}${path}`, {
+export const feexMode = (env) => ((env.FEEXPAY_MODE || "sandbox") === "live" ? "live" : "sandbox");
+export const feexBase = (env) => (feexMode(env) === "live" ? "https://api-v2.feexpay.me" : "https://sandbox-api.feexpay.me");
+
+export function feexChannel(env, operator) {
+  if (operator === "momo_test") return feexMode(env) === "sandbox" ? "mtn" : null;
+  return CHANNEL[operator] || null;
+}
+
+// Numero au format attendu par FeexPay : indicatif + numero (Benin : 229 + 01 + 8 chiffres).
+export function feexPhone(country, raw) {
+  const cc = DIAL[country];
+  if (!cc) return null;
+  let d = String(raw || "").replace(/\D/g, "");
+  if (d.startsWith(cc) && d.length > 10) d = d.slice(cc.length);
+  if (country === "bj") {
+    if (d.length === 8) d = "01" + d;
+    if (!/^01\d{8}$/.test(d)) return null;
+  } else if (d.length < 8) {
+    return null;
+  }
+  return cc + d;
+}
+
+// Demande de paiement Mobile Money envoyee sur le telephone du client. Retourne la reference FeexPay.
+export async function mobilePush(env, { amount, description, phone, country, operator, callbackInfo }) {
+  if (!env.FEEXPAY_API_KEY || !env.FEEXPAY_SHOP_ID) throw new Error("FeexPay non configure (FEEXPAY_API_KEY / FEEXPAY_SHOP_ID)");
+  const channel = feexChannel(env, operator);
+  if (!channel) throw new Error("Operateur non disponible");
+  const number = feexPhone(country, phone);
+  if (!number) throw new Error("Numero de telephone invalide");
+
+  const body = {
+    amount: Math.round(Number(amount)),
+    phoneNumber: number,
+    shop: env.FEEXPAY_SHOP_ID,
+    description: String(description || "MeGo").slice(0, 40),
+    first_name: env.FEEXPAY_CUSTOMER_FIRSTNAME || "Client",
+    last_name: env.FEEXPAY_CUSTOMER_LASTNAME || "MeGo",
+    callback_info: callbackInfo ?? String(description || "MeGo").slice(0, 40),
+  };
+  if (env.FEEXPAY_CUSTOMER_EMAIL) body.email = env.FEEXPAY_CUSTOMER_EMAIL;
+
+  const res = await fetch(`${feexBase(env)}/api/transactions/public/requesttopay/${channel}`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${env.FEDAPAY_SECRET_KEY}`, "Content-Type": "application/json" },
+    headers: {
+      Authorization: `Bearer ${env.FEEXPAY_API_KEY}`,
+      "Content-Type": "application/json",
+      "Idempotency-Key": crypto.randomUUID(),
+    },
     body: JSON.stringify(body),
   });
-  const text = await r.text();
+  const text = await res.text();
   let data = {};
   try {
     if (text.trim()) data = JSON.parse(text);
   } catch {
     /* reponse non JSON */
   }
-  if (!r.ok) throw new Error(`FedaPay [${r.status}] ${data?.message ?? data?.error ?? text.trim().slice(0, 300)}`);
-  return data;
+  if (!res.ok) {
+    throw new Error(`FeexPay [${res.status}] ${data?.message ?? data?.error ?? data?.code ?? text.trim().slice(0, 200)}`);
+  }
+  if (String(data.status || "").toUpperCase() === "FAILED") {
+    throw new Error(data.reason || data.message || "Paiement refuse");
+  }
+  if (!data.reference) throw new Error("Reference FeexPay introuvable");
+  return String(data.reference);
 }
 
-// Les 3 etapes FedaPay (creation, token, envoi de la demande sur le telephone). Retourne l'id de la transaction.
-export async function mobilePush(env, { amount, description, phone, country, operator }) {
-  let tx;
-  try {
-    const created = await fedapay(env, "/transactions", {
-      description,
-      amount,
-      currency: { iso: "XOF" },
-      customer: {
-        firstname: env.FEDAPAY_CUSTOMER_FIRSTNAME || "Client",
-        lastname: env.FEDAPAY_CUSTOMER_LASTNAME || "MeGo",
-        email: env.FEDAPAY_CUSTOMER_EMAIL || "hounmetinjeremy@gmail.com",
-        phone_number: { number: phone, country },
-      },
-      mode: operator,
-    });
-    tx = created["v1/transaction"] ?? created.transaction ?? created;
-  } catch (e) {
-    throw new Error(`[etape 1 - creation] ${e.message}`);
-  }
-  const txId = tx?.id;
-  if (!txId) throw new Error("ID transaction FedaPay introuvable");
+// Statut d'un paiement chez FeexPay (jamais cru sur parole : on interroge toujours FeexPay).
+export async function feexStatus(env, reference) {
+  const r = await fetch(`${feexBase(env)}/api/transactions/public/single/status/${encodeURIComponent(reference)}`, {
+    headers: { Authorization: `Bearer ${env.FEEXPAY_API_KEY}` },
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) return { status: "UNKNOWN", amount: null, error: r.status };
+  const amount = d && d.amount != null && Number.isFinite(Number(d.amount)) ? Number(d.amount) : null;
+  return { status: String((d && d.status) || "UNKNOWN").toUpperCase(), amount, error: null };
+}
 
-  let token;
-  try {
-    const t = await fedapay(env, `/transactions/${txId}/token`, {});
-    token = typeof t.token === "string" ? t.token : t.token?.token;
-    if (!token) throw new Error("Token FedaPay introuvable");
-  } catch (e) {
-    throw new Error(`[etape 2 - token] ${e.message}`);
-  }
-
-  try {
-    await fedapay(env, `/${operator}`, { token, phone_number: { number: phone, country } });
-  } catch (e) {
-    throw new Error(`[etape 3 - envoi telephone] ${e.message}`);
-  }
-  return txId;
+// Anciennes fonctions FedaPay : supprimees (gardees vides pour ne pas casser d'eventuels imports).
+export const fedaBase = () => {
+  throw new Error("FedaPay n'est plus utilise");
+};
+export async function fedapay() {
+  throw new Error("FedaPay n'est plus utilise");
 }
 
 export const sbHeaders = (env) => ({
