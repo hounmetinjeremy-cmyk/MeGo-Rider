@@ -59,7 +59,7 @@ function Link({ label, onPress }) {
 /**
  * Portefeuille MeGo, pour tout le monde (client, vendeur, livreur, visiteur venu d'un lien partage) :
  * 1) on cree / on ouvre son portefeuille (numero + code secret) ;
- * 2) on y DEPOSE de l'argent par Mobile Money (FedaPay) ;
+ * 2) on y DEPOSE de l'argent par Mobile Money (FeexPay) ;
  * 3) la boutique PRELEVE ensuite sur le solde. Si `order` est donne, le bouton PAYER debite la commande.
  * Aucune permission du vendeur n'est necessaire : le portefeuille est independant de la boutique.
  */
@@ -119,7 +119,7 @@ export default function WalletPanel({ order, sandbox, onPaid }) {
     };
   }, [token, refresh]);
 
-  // Apres un depot : on interroge FedaPay toutes les 4 s jusqu'a la confirmation (5 min maximum).
+  // Apres un depot : on interroge FeexPay toutes les 4 s jusqu'a la confirmation (5 min maximum).
   useEffect(() => {
     if (!dep) return undefined;
     let stop = false;
@@ -224,7 +224,7 @@ export default function WalletPanel({ order, sandbox, onPaid }) {
       <View className="mt-4 rounded-2xl bg-white p-4">
         <Text className="text-[15px] font-extrabold text-ink">Mon portefeuille MeGo</Text>
         <Text className="mt-1 mb-3 text-[12px] text-muted">
-          Pour payer, charge d'abord ton portefeuille par Mobile Money (FedaPay) : la boutique preleve ensuite sur ton solde.
+          Pour payer, charge d'abord ton portefeuille par Mobile Money (FeexPay) : la boutique preleve ensuite sur ton solde.
           {aMode === "register" ? " Cree-le en quelques secondes avec ton numero." : ""}
         </Text>
         {aMode === "register" ? <Input value={aName} onChangeText={setAName} placeholder="Ton nom" /> : null}
@@ -344,13 +344,13 @@ export default function WalletPanel({ order, sandbox, onPaid }) {
             />
           </View>
           {sandbox ? (
-            <Text className="mt-1 text-[11px] text-muted">Mode test : choisis « Momo Test » et un numero de test FedaPay (ex : 64000001).</Text>
+            <Text className="mt-1 text-[11px] text-muted">Mode test : choisis « Momo Test » et un numero de test FeexPay (ex : 64000001).</Text>
           ) : null}
 
           {dErr ? <Text className="mt-2 text-[12px] text-red-600">{dErr}</Text> : null}
           <Btn label="DEPOSER" onPress={submitDeposit} busy={dBusy} />
           <Text className="mt-2 text-center text-[11px] text-muted">
-            Tu recevras une demande sur ton telephone : valide-la avec ton code Mobile Money. Securise par FedaPay.
+            Tu recevras une demande sur ton telephone : valide-la avec ton code Mobile Money. Securise par FeexPay.
           </Text>
           <Link label="Annuler" onPress={() => setShowDep(false)} />
         </View>

@@ -26,8 +26,8 @@ async function rpc(name, body) {
   return r.json();
 }
 
-// Paiement Mobile Money FedaPay DANS l'application : la fonction Cloudflare Pages /api/checkout cree la transaction
-// (le montant vient de la base) et envoie la demande sur le telephone du client. Les cles FedaPay restent dans les secrets Cloudflare.
+// Paiement Mobile Money FeexPay DANS l'application : la fonction Cloudflare Pages /api/checkout cree la transaction
+// (le montant vient de la base) et envoie la demande sur le telephone du client. Les cles FeexPay restent dans les secrets Cloudflare.
 async function startMobilePayment(serverUrl, orderId, { country, operator, phone }) {
   try {
     const r = await fetch(serverUrl.replace(/\/+$/, "") + "/checkout", {

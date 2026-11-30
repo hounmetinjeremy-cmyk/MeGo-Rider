@@ -1,4 +1,4 @@
-// Pays et operateurs FedaPay (Mobile Money sans redirection).
+// Pays et operateurs Mobile Money (FeexPay).
 export const COUNTRIES = [
   { id: "bj", flag: "🇧🇯", name: "Benin", dial: "229", len: 10, ph: "01XXXXXXXX", ops: [["MTN", "mtn_open"], ["MOOV", "moov"], ["CELTIIS", "sbin"]] },
   { id: "tg", flag: "🇹🇬", name: "Togo", dial: "228", len: 8, ph: "90123456", ops: [["MOOV", "moov_tg"], ["Togocom", "togocel"]] },

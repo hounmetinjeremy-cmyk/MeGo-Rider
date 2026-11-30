@@ -229,7 +229,7 @@ export default function WalletScreen({
             <View className="mt-2">
               <ActionButton label="Déposer de l'argent" onPress={openDeposit} />
             </View>
-            <Text className="mt-3 text-center text-[11px] text-muted">Paiement sécurisé par FedaPay.</Text>
+            <Text className="mt-3 text-center text-[11px] text-muted">Paiement sécurisé par FeexPay.</Text>
           </Box>
         ) : null}
 

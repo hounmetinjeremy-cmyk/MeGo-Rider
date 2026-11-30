@@ -4,7 +4,7 @@ import { money } from "../lib/shop";
 import WalletPanel from "../components/WalletPanel";
 
 // Paiement : TOUT passe par le portefeuille. Le client (ou le vendeur / le livreur) depose d'abord de l'argent
-// par Mobile Money (FedaPay), puis la boutique preleve la commande sur son solde.
+// par Mobile Money (FeexPay), puis la boutique preleve la commande sur son solde.
 export default function PayScreen({ order, sandbox, onWalletPaid, onCancel }) {
   return (
     <ScrollView className="flex-1 bg-surface" contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">

@@ -40,8 +40,8 @@ export async function payOrder(orderId) {
   return data || { ok: false, error: "Paiement impossible" };
 }
 
-// Filet de securite du webhook FedaPay : tant que la commande est "en attente de paiement", on demande a notre
-// serveur (/api/verify) de verifier chez FedaPay, au plus toutes les 5 s. S'il confirme, on relit l'etat de la commande.
+// Filet de securite du webhook FeexPay : tant que la commande est "en attente de paiement", on demande a notre
+// serveur (/api/verify) de verifier chez FeexPay, au plus toutes les 5 s. S'il confirme, on relit l'etat de la commande.
 const verifyAt = {};
 async function verifyPayment(orderId) {
   try {
