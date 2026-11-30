@@ -16,9 +16,18 @@ export default function ShopWebView({ url, onClose }) {
   } catch (e) {}
   const inject = token ? "window.__MEGO_TOKEN__ = " + JSON.stringify(String(token)) + "; true;" : "true;";
 
+  // Domaines qui doivent rester DANS l'application : la boutique, Supabase (donnees) et le paiement.
+  // Sans eux, la page de paiement s'ouvrait dans le navigateur du telephone et la commande ne se validait jamais.
+  const KEEP = ["supabase.co", "feexpay.me", "fedapay.com", "cinetpay.com", "pages.dev", "accounts.google.com", "gstatic.com", "googleapis.com"];
   const allow = (req) => {
     const u = (req && req.url) || "";
     if (u.indexOf(origin) === 0 || u === "about:blank") return true;
+    if (u.startsWith("https://")) {
+      try {
+        const host = u.replace(/^https:\/\//i, "").split(/[/?#]/)[0].toLowerCase();
+        if (KEEP.some((d) => host === d || host.endsWith("." + d))) return true;
+      } catch (e) {}
+    }
     Linking.openURL(u).catch(() => {});
     return false;
   };
@@ -37,7 +46,10 @@ export default function ShopWebView({ url, onClose }) {
           javaScriptEnabled
           injectedJavaScriptBeforeContentLoaded={inject}
           domStorageEnabled
+          thirdPartyCookiesEnabled
+          sharedCookiesEnabled
           geolocationEnabled
+          onGeolocationPermissionsShowPrompt={(req, cb) => cb(true, false)}
           setSupportMultipleWindows={false}
           onShouldStartLoadWithRequest={allow}
           startInLoadingState

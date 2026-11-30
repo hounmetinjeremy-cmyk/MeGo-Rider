@@ -35,7 +35,10 @@ export default function App() {
     if (url.startsWith("about:") || url.startsWith("blob:") || url.startsWith("data:")) return true;
     try {
       const host = url.replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0];
-      if (url.startsWith("https://") && (host === APP_HOST || host.endsWith(".supabase.co") || host.endsWith(".fedapay.com"))) return true;
+      // Les sites MeGo (boutique, vendeur, livreur) restent DANS l'application : sinon la session est perdue
+      // et l'achat / le paiement ne peut pas aboutir.
+      const megoSite = host === APP_HOST || (host.startsWith("mego-") && host.endsWith(".pages.dev"));
+      if (url.startsWith("https://") && (megoSite || host.endsWith(".supabase.co") || host.endsWith(".feexpay.me") || host.endsWith(".fedapay.com") || host === "accounts.google.com" || host.endsWith(".gstatic.com") || host.endsWith(".googleapis.com"))) return true;
     } catch (e) {}
     // Tout le reste (WhatsApp, telephone, cartes, autres sites, boutiques clients) s'ouvre dans l'application du telephone
     Linking.openURL(url).catch(() => {});
@@ -70,7 +73,10 @@ export default function App() {
         style={{ flex: 1 }}
         javaScriptEnabled
         domStorageEnabled
+        thirdPartyCookiesEnabled
+        sharedCookiesEnabled
         geolocationEnabled
+        onGeolocationPermissionsShowPrompt={(req, cb) => cb(true, false)}
         startInLoadingState
         renderLoading={() => (
           <View style={s.center}>
