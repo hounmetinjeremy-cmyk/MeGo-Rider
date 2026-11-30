@@ -123,6 +123,15 @@ export default function WalletScreen({
   useEffect(() => {
     load();
   }, [load]);
+  // Tant qu'un retrait est « En attente », l'historique se rafraîchit tout seul (sinon il faut tirer l'écran).
+  const hasPending = withdrawals.some((w) => w.status === "PENDING");
+  useEffect(() => {
+    if (!hasPending) return undefined;
+    const t = setInterval(() => {
+      load();
+    }, 10000);
+    return () => clearInterval(t);
+  }, [hasPending, load]);
 
   // Dépôt : la page "Mon portefeuille" de la boutique s'ouvre DANS l'application (bouton Retour), sans Chrome.
   // Le compte livreur connecté est reconnu automatiquement ; le solde se met à jour au retour.

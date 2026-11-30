@@ -89,6 +89,16 @@ export default function BankScreen({ rider, riderId: riderIdProp, onBack, onChan
     load();
   }, [load]);
 
+  // Retrait en attente : rafraichissement automatique toutes les 10 s.
+  const hasPending = withdrawals.some((w) => w.status === "PENDING");
+  useEffect(() => {
+    if (!hasPending) return undefined;
+    const t = setInterval(() => {
+      load();
+    }, 10000);
+    return () => clearInterval(t);
+  }, [hasPending, load]);
+
   const refresh = useCallback(async () => {
     setRefreshing(true);
     await load();
