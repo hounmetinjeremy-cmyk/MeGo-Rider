@@ -119,13 +119,6 @@ export async function feexStatus(env, reference) {
   return { status: String((d && d.status) || "UNKNOWN").toUpperCase(), amount, error: null };
 }
 
-// Anciennes fonctions FedaPay : supprimees (gardees vides pour ne pas casser d'eventuels imports).
-export const fedaBase = () => {
-  throw new Error("FedaPay n'est plus utilise");
-};
-export async function fedapay() {
-  throw new Error("FedaPay n'est plus utilise");
-}
 
 export const sbHeaders = (env) => ({
   apikey: env.SUPABASE_SERVICE_ROLE_KEY,

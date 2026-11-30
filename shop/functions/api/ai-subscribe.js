@@ -1,6 +1,6 @@
 import { json, CORS_PREFLIGHT, ALLOWED, mobilePush, sbHeaders, sbUrl } from "../_shared.js";
 
-// POST /api/ai-subscribe : le vendeur connecte paie l'abonnement mensuel de l'assistant IA (Mobile Money via FedaPay).
+// POST /api/ai-subscribe : le vendeur connecte paie l'abonnement mensuel de l'assistant IA (Mobile Money via FeexPay).
 // Le prix vient de la base (reglage ai_subscription_price) ; l'activation (30 jours) se fait au webhook, apres confirmation du paiement.
 export const onRequestOptions = () => CORS_PREFLIGHT();
 
