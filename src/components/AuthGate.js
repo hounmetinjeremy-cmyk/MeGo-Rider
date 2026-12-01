@@ -120,14 +120,22 @@ export default function AuthGate({ kind, children }) {
     };
   }, [otherKind]);
 
+  // Deconnexion complete : les deux espaces + l'identite Google. Il faut se reconnecter avec Google.
   const logout = useCallback(async () => {
     const t = getToken(kind);
+    const o = getToken(otherKind);
     await saveToken(kind, null);
+    await saveToken(otherKind, null);
+    setIdentity(null);
     setOwner(null);
     setPin("");
+    setOtherTok(null);
+    setLinkMode(false);
+    setError("");
     setState("out");
     if (t) rpc("logout_account", { p_token: t }).catch(() => {});
-  }, [kind]);
+    if (o) rpc("logout_account", { p_token: o }).catch(() => {});
+  }, [kind, otherKind]);
 
   const submit = async () => {
     setError("");
