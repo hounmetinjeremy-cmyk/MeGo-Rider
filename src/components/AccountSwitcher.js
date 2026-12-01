@@ -39,7 +39,7 @@ export default function AccountSwitcher({ visible, onClose, current, name, onLog
                   </View>
                   {active ? (
                     <View style={s.check}>
-                      <Text style={s.checkTxt}>\u2713</Text>
+                      <Text style={s.checkTxt}>{"\u2713"}</Text>
                     </View>
                   ) : null}
                 </Pressable>
@@ -47,7 +47,7 @@ export default function AccountSwitcher({ visible, onClose, current, name, onLog
             })}
           </View>
           {identity && identity.email ? (
-            <Text style={s.google}>Compte Google : {identity.email}</Text>
+            <Text style={s.google}>{"Compte Google : " + identity.email}</Text>
           ) : null}
           <Pressable
             onPress={() => {
@@ -56,7 +56,7 @@ export default function AccountSwitcher({ visible, onClose, current, name, onLog
             }}
             style={s.logout}
           >
-            <Text style={s.logoutTxt}>Se d\u00E9connecter</Text>
+            <Text style={s.logoutTxt}>{"Se d\u00E9connecter"}</Text>
           </Pressable>
         </View>
       </View>

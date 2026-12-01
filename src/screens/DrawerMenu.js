@@ -22,7 +22,7 @@ const MENU_GROUPS = [
   [{ key: "logout", label: "D\u00E9connexion", icon: "logout" }],
 ];
 
-/** \u00C9cran 2 : menu lat\u00E9ral (drawer) / profil livreur. Toucher le profil ouvre le choix d'espace. */
+/** Ecran 2 : menu lateral (drawer) / profil livreur. Toucher le profil ouvre le choix d'espace. */
 export default function DrawerMenu({
   rider,
   activeKey = "home",
@@ -44,9 +44,9 @@ export default function DrawerMenu({
         />
       </Pressable>
       <Pressable onPress={() => setSwitcher(true)} style={s.switchRow}>
-        <Text style={s.switchIcon}>\u21C4</Text>
+        <Text style={s.switchIcon}>{"\u21C4"}</Text>
         <Text style={s.switchTxt}>Changer d'espace</Text>
-        <Text style={s.chev}>\u2304</Text>
+        <Text style={s.chev}>{"\u25BE"}</Text>
       </Pressable>
       <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: 24 }}>
         {MENU_GROUPS.map((group, groupIndex) => (
@@ -79,5 +79,5 @@ const s = StyleSheet.create({
   switchRow: { flexDirection: "row", alignItems: "center", backgroundColor: "#f1f5f3", borderRadius: 12, marginHorizontal: 12, marginTop: 10, marginBottom: 4, paddingHorizontal: 14, paddingVertical: 12 },
   switchIcon: { fontSize: 18, color: "#0a7d4b", marginRight: 10, fontWeight: "800" },
   switchTxt: { flex: 1, fontSize: 15, fontWeight: "600", color: "#111" },
-  chev: { fontSize: 18, color: "#444" },
+  chev: { fontSize: 16, color: "#444" },
 });
