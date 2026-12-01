@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { View, Text, Pressable, StyleSheet } from "react-native";
+import { View, StyleSheet } from "react-native";
 
 import RiderApp from "./App";
 import VendorApp from "./vendor/App";
@@ -8,6 +8,7 @@ import GoogleGate from "./src/screens/GoogleGate";
 import { googleAvailable, googleIdentity } from "./src/lib/googleAuth";
 import { getIdentity } from "./src/lib/identity";
 import { loadToken } from "./src/lib/session";
+import { registerSpace } from "./src/lib/roleSwitch";
 
 // Verification LOCALE seulement (aucun appel reseau) : l'ecran Google s'affiche tout de suite.
 // Un compte deja connecte n'a pas a se reconnecter avec Google ; chaque espace reverifie sa session au moment d'y entrer.
@@ -21,12 +22,17 @@ async function hasLocalSession() {
 }
 
 // Ordre voulu : 1) connexion Google, 2) choix Vendeur / Livreur, 3) application du role.
+// Ensuite, le changement d'espace se fait depuis le menu lateral (feuille "Changer d'espace").
 // Sur le web (pas de Google), on passe directement au choix du role.
 export default function AppShell() {
   const [role, setRole] = useState(null);
   const [step, setStep] = useState(googleAvailable ? "boot" : "role");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    registerSpace(role, setRole);
+  }, [role]);
 
   useEffect(() => {
     if (!googleAvailable) return undefined;
@@ -66,10 +72,6 @@ export default function AppShell() {
     setRole(next);
   }, []);
 
-  const switchRole = useCallback(() => {
-    setRole(null);
-  }, []);
-
   if (step === "boot") {
     return <View style={styles.blank} />;
   }
@@ -82,29 +84,10 @@ export default function AppShell() {
     return <RoleSelect onSelect={selectRole} />;
   }
 
-  return (
-    <View style={styles.root}>
-      {role === "vendor" ? <VendorApp /> : <RiderApp />}
-      <Pressable style={styles.switchBtn} onPress={switchRole} hitSlop={10}>
-        <Text style={styles.switchTxt}>⇄</Text>
-      </Pressable>
-    </View>
-  );
+  return <View style={styles.root}>{role === "vendor" ? <VendorApp /> : <RiderApp />}</View>;
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
   blank: { flex: 1, backgroundColor: "#FFFFFF" },
-  switchBtn: {
-    position: "absolute",
-    top: 44,
-    right: 12,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "rgba(0,0,0,0.45)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  switchTxt: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
 });
