@@ -30,8 +30,42 @@ jobs:
       - name: Expo prebuild (android)
         run: npx expo prebuild --platform android --clean --no-install
 
+      - name: Signature release (cle fixe, identique a chaque build)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -e
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then echo "Secret ANDROID_KEYSTORE_BASE64 manquant"; exit 1; fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/mego-release.p12
+          python3 - <<'PYEOF'
+          p = 'android/app/build.gradle'
+          s = open(p).read()
+          block = """        release {
+                      storeFile file('mego-release.p12')
+                      storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                      keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                      keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+                  }
+          """
+          s = s.replace('signingConfigs {', 'signingConfigs {\n' + block, 1)
+          i = s.index('buildTypes {')
+          head, tail = s[:i], s[i:]
+          j = tail.index('release {')
+          old = 'signingConfig signingConfigs.debug'
+          k = tail.index(old, j)
+          tail = tail[:k] + 'signingConfig signingConfigs.release' + tail[k + len(old):]
+          open(p, 'w').write(head + tail)
+          PYEOF
+          grep -n "signingConfigs.release" android/app/build.gradle
+
       - name: SHA-1 de la cle de signature (a copier dans Google Cloud Console)
-        run: keytool -list -v -keystore android/app/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1|SHA256"
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: keytool -list -v -keystore android/app/mego-release.p12 -alias "$ANDROID_KEY_ALIAS" -storepass "$ANDROID_KEYSTORE_PASSWORD" | grep -E "SHA1|SHA256"
 
       - name: Build release APK
         run: |
