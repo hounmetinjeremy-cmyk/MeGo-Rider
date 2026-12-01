@@ -27,6 +27,15 @@ const TABS = [
 const PRIMARY = "#76D865";
 const MUTED = "#7E8B9B";
 
+// Ombre des cartes posees par-dessus la carte plein ecran.
+const CARD_SHADOW = {
+  shadowColor: "#000",
+  shadowOpacity: 0.18,
+  shadowRadius: 8,
+  shadowOffset: { width: 0, height: 3 },
+  elevation: 5,
+};
+
 function minutesAgo(iso) {
   if (!iso) return null;
   const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
@@ -53,6 +62,7 @@ export default function OrderScreen({ orderId, onBack, onNew }) {
   const [route, setRoute] = useState(null);
   const [tab, setTab] = useState(0);
   const [w, setW] = useState(0);
+  const [h, setH] = useState(0);
   const pager = useRef(null);
 
   const refresh = async () => {
@@ -208,8 +218,14 @@ export default function OrderScreen({ orderId, onBack, onNew }) {
         {busy ? <ActivityIndicator color={PRIMARY} /> : null}
       </View>
 
-      <View className="flex-1" onLayout={(e) => setW(e.nativeEvent.layout.width)}>
-        {w > 0 ? (
+      <View
+        className="flex-1"
+        onLayout={(e) => {
+          setW(e.nativeEvent.layout.width);
+          setH(e.nativeEvent.layout.height);
+        }}
+      >
+        {w > 0 && h > 0 ? (
           <ScrollView
             ref={pager}
             horizontal
@@ -244,66 +260,93 @@ export default function OrderScreen({ orderId, onBack, onNew }) {
               </View>
             </ScrollView>
 
-            {/* 2. Suivi GPS (carte) */}
-            <ScrollView {...pageProps}>
-              {st && st.rider_name ? (
-                <View className="mb-3 flex-row items-center rounded-2xl bg-white p-4">
-                  <View className="h-10 w-10 items-center justify-center rounded-full bg-primary-soft">
-                    <Icon name="bike" size={18} color={PRIMARY} />
-                  </View>
-                  <View className="ml-3 flex-1">
-                    <Text className="text-[14px] font-bold text-ink">{st.rider_name}</Text>
-                    <Text className="text-[12px] text-muted">
-                      Livreur{online ? " · en direct" : ""}
-                    </Text>
-                  </View>
-                  {st.rider_phone ? (
-                    <Text className="text-[13px] font-semibold text-primary">
-                      {st.rider_phone}
-                    </Text>
-                  ) : null}
-                </View>
-              ) : null}
-
+            {/* 2. Suivi GPS : carte plein ecran, cartes d'information posees dessus */}
+            <View style={{ width: w, height: h }}>
               {showMap ? (
-                <LiveMap rider={rider} pickup={pickup} delivery={drop} route={route} />
+                <>
+                  <LiveMap
+                    rider={rider}
+                    pickup={pickup}
+                    delivery={drop}
+                    route={route}
+                    height={h}
+                    style={{ marginTop: 0, borderRadius: 0 }}
+                  />
+
+                  <View pointerEvents="box-none" style={{ position: "absolute", top: 12, left: 12, right: 12 }}>
+                    {st && st.rider_name ? (
+                      <View className="flex-row items-center rounded-2xl bg-white p-3" style={CARD_SHADOW}>
+                        <View className="h-10 w-10 items-center justify-center rounded-full bg-primary-soft">
+                          <Icon name="bike" size={18} color={PRIMARY} />
+                        </View>
+                        <View className="ml-3 flex-1">
+                          <Text className="text-[14px] font-bold text-ink">{st.rider_name}</Text>
+                          <Text className="text-[12px] text-muted">
+                            Livreur{online ? " · en direct" : ""}
+                          </Text>
+                        </View>
+                        {st.rider_phone ? (
+                          <Text className="text-[13px] font-semibold text-primary">
+                            {st.rider_phone}
+                          </Text>
+                        ) : null}
+                      </View>
+                    ) : null}
+                  </View>
+
+                  <View pointerEvents="box-none" style={{ position: "absolute", bottom: 12, left: 12, right: 12 }}>
+                    {hasRider ? (
+                      <View
+                        className="flex-row items-center justify-between rounded-2xl bg-white px-4 py-3"
+                        style={CARD_SHADOW}
+                      >
+                        <Text className="flex-1 pr-2 text-[11px] text-muted">
+                          {liveAge != null
+                            ? "Position en direct, il y a " + liveAge + " s"
+                            : age != null
+                            ? "Position du livreur mise a jour il y a " + age + " min"
+                            : "Position du livreur"}
+                        </Text>
+                        <Pressable onPress={openGoogle} className="active:opacity-70">
+                          <Text className="text-[12px] font-semibold text-primary">
+                            Ouvrir dans Google Maps
+                          </Text>
+                        </Pressable>
+                      </View>
+                    ) : (
+                      <View className="rounded-2xl bg-white px-4 py-3" style={CARD_SHADOW}>
+                        <Text className="text-[12px] text-muted">
+                          Le suivi du livreur demarre des qu'il prend ta commande.
+                        </Text>
+                      </View>
+                    )}
+
+                    {route && hasRider ? (
+                      <View
+                        className="mt-2 flex-row items-center justify-between rounded-2xl bg-white px-4 py-3"
+                        style={CARD_SHADOW}
+                      >
+                        <Text className="text-[12px] text-muted">Distance restante</Text>
+                        <Text className="text-[13px] font-bold text-ink">
+                          {formatDistance(route.distance)} · {formatDuration(route.duration)}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </>
               ) : (
-                <View className="items-center rounded-2xl bg-white p-6">
-                  <Icon name="pin" size={24} color={MUTED} />
-                  <Text className="mt-2 text-center text-[13px] text-muted">
-                    {done
-                      ? "Livraison terminee."
-                      : "Le suivi GPS demarre des qu'un livreur prend ta commande."}
-                  </Text>
+                <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
+                  <View className="items-center rounded-2xl bg-white p-6">
+                    <Icon name="pin" size={24} color={MUTED} />
+                    <Text className="mt-2 text-center text-[13px] text-muted">
+                      {done
+                        ? "Livraison terminee."
+                        : "Le suivi GPS demarre des qu'un livreur prend ta commande."}
+                    </Text>
+                  </View>
                 </View>
               )}
-
-              {hasRider ? (
-                <View className="mt-2 flex-row items-center justify-between">
-                  <Text className="text-[11px] text-muted">
-                    {liveAge != null
-                      ? "Position en direct, il y a " + liveAge + " s"
-                      : age != null
-                      ? "Position du livreur mise a jour il y a " + age + " min"
-                      : "Position du livreur"}
-                  </Text>
-                  <Pressable onPress={openGoogle} className="active:opacity-70">
-                    <Text className="text-[12px] font-semibold text-primary">
-                      Ouvrir dans Google Maps
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : null}
-
-              {route && hasRider ? (
-                <View className="mt-2 flex-row items-center justify-between rounded-2xl bg-white px-4 py-3">
-                  <Text className="text-[12px] text-muted">Distance restante</Text>
-                  <Text className="text-[13px] font-bold text-ink">
-                    {formatDistance(route.distance)} · {formatDuration(route.duration)}
-                  </Text>
-                </View>
-              ) : null}
-            </ScrollView>
+            </View>
 
             {/* 3. Code QR / Validation */}
             <ScrollView {...pageProps}>
