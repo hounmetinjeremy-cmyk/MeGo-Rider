@@ -137,12 +137,14 @@ export default function WalletPanel({ order, sandbox, onPaid }) {
       if (v.error || v.status === "FAILED" || v.status === "CANCELLED" || v.status === "CANCELED") {
         // Refus / echec cote operateur : on arrete l'attente tout de suite.
         setDep(null);
-        setNotice(v.error || "Paiement refuse par l'operateur (solde insuffisant ou demande rejetee).");
+        setShowDep(true);
+        setDErr(v.error || "Paiement refuse par l'operateur (solde insuffisant ou demande rejetee).");
         return;
       }
       if (Date.now() - dep.started > 2 * 60 * 1000) {
         setDep(null);
-        setNotice("Aucune confirmation recue sur ton telephone. Verifie que tu as valide la demande Mobile Money, puis reessaie.");
+        setShowDep(true);
+        setDErr("Aucune confirmation recue sur ton telephone. Verifie que tu as valide la demande Mobile Money, puis reessaie.");
       }
     };
     const timer = setInterval(tick, 4000);
