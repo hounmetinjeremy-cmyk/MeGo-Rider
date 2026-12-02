@@ -1,4 +1,4 @@
-import { json, CORS_PREFLIGHT, ALLOWED, mobilePush, sbHeaders, sbUrl } from "../_shared.js";
+import { json, CORS_PREFLIGHT, ALLOWED, mobilePush, humanReason, sbHeaders, sbUrl } from "../_shared.js";
 
 // POST /api/deposit { token, amount, country, operator, phone } : depot dans le portefeuille (client, vendeur ou livreur)
 // par Mobile Money FeexPay. Le jeton de session identifie le portefeuille ; la base verifie le jeton et le montant
@@ -54,7 +54,10 @@ export async function onRequestPost({ request, env }) {
         callbackInfo: { kind: "deposit", deposit_id: sd.deposit_id },
       });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Paiement indisponible";
+      // Refus immediat de l'operateur (ex. Moov : "Balance is insufficient") : message en francais clair,
+      // avec la meme traduction que /api/verify. Un message deja en francais reste tel quel.
+      const raw = e instanceof Error ? e.message : "Paiement indisponible";
+      const msg = humanReason(raw) || raw;
       await recordFailure(env, sd.deposit_id, msg);
       return json({ ok: false, error: msg }, 502);
     }
