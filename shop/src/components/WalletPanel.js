@@ -17,6 +17,20 @@ import {
 const KIND = { customer: "Client", vendor: "Vendeur", rider: "Livreur" };
 const QUICK = [1000, 2000, 5000, 10000];
 
+// Messages d'erreur des operateurs / FeexPay (souvent en anglais) : affiches en francais clair.
+// Meme traitement pour MTN, Moov, Celtiis, etc. Un message inconnu est affiche tel quel.
+function frError(msg) {
+  const m = String(msg || "").trim();
+  if (!m) return "";
+  const l = m.toLowerCase();
+  if (/insufficient|not enough (balance|funds)|low balance/.test(l)) return "Solde insuffisant";
+  if (/invalid (phone|number|msisdn)|wrong number/.test(l)) return "Numero Mobile Money invalide";
+  if (/time ?out|timed out|expired/.test(l)) return "Delai depasse : la demande a expire";
+  if (/cancel/.test(l)) return "Demande annulee";
+  if (/declin|reject|denied|not allowed|unauthori[sz]ed/.test(l)) return "Demande refusee par l'operateur";
+  return m;
+}
+
 // Petits composants definis HORS de l'ecran (sinon les champs perdent le focus a chaque lettre tapee).
 function Input({ value, onChangeText, placeholder, keyboardType, secure, maxLength }) {
   return (
@@ -119,33 +133,54 @@ export default function WalletPanel({ order, sandbox, onPaid }) {
     };
   }, [token, refresh]);
 
-  // Apres un depot : on interroge FeexPay toutes les 4 s jusqu'a la confirmation (5 min maximum).
+  // Apres un depot : on interroge FeexPay toutes les 4 s jusqu'a la confirmation.
+  // Meme comportement pour tous les operateurs (MTN, Moov...) : une erreur reseau ne bloque jamais
+  // l'attente, et le delai de 3 min est toujours verifie, meme si la verification echoue.
   useEffect(() => {
     if (!dep) return undefined;
     let stop = false;
+    let running = false;
+    const giveUp = (msg) => {
+      setDep(null);
+      setShowDep(true);
+      setDErr(msg);
+    };
     const tick = async () => {
-      if (stop) return;
-      const v = await verifyDeposit(dep.id);
-      const w = await refresh(token);
-      if (stop) return;
-      if (v.paid || (w && Number(w.available) > dep.before)) {
-        setDep(null);
-        setShowDep(false);
-        setNotice("Depot recu : " + money(dep.amount) + " ajoutes a ton portefeuille.");
-        return;
+      if (stop || running) return;
+      running = true;
+      try {
+        let v = null;
+        let w = null;
+        try {
+          v = await verifyDeposit(dep.id);
+        } catch (e) {
+          v = null;
+        }
+        try {
+          w = await refresh(token);
+        } catch (e) {
+          w = null;
+        }
+        if (stop) return;
+        if ((v && v.paid) || (w && Number(w.available) > dep.before)) {
+          setDep(null);
+          setShowDep(false);
+          setNotice("Depot recu : " + money(dep.amount) + " ajoutes a ton portefeuille.");
+          return;
+        }
+        if (v && (v.error || v.status === "FAILED" || v.status === "CANCELLED" || v.status === "CANCELED")) {
+          // Refus / echec cote operateur : on arrete l'attente tout de suite.
+          giveUp(frError(v.error) || "Paiement refuse par l'operateur (solde insuffisant ou demande rejetee).");
+          return;
+        }
+      } finally {
+        running = false;
       }
-      if (v.error || v.status === "FAILED" || v.status === "CANCELLED" || v.status === "CANCELED") {
-        // Refus / echec cote operateur : on arrete l'attente tout de suite.
-        setDep(null);
-        setShowDep(true);
-        setDErr(v.error || "Paiement refuse par l'operateur (solde insuffisant ou demande rejetee).");
-        return;
-      }
-      if (Date.now() - dep.started > 3 * 60 * 1000) {
+      if (!stop && Date.now() - dep.started > 3 * 60 * 1000) {
         // Delai depasse : on arrete d'attendre et on explique quoi faire.
-        setDep(null);
-        setShowDep(true);
-        setDErr("Aucune confirmation recue sur ton telephone (delai de 3 min depasse). Verifie que tu as valide la demande Mobile Money, puis relance le depot.");
+        giveUp(
+          "Aucune confirmation recue sur ton telephone (delai de 3 min depasse). Verifie que tu as valide la demande Mobile Money, puis relance le depot."
+        );
       }
     };
     const timer = setInterval(tick, 4000);
@@ -297,7 +332,13 @@ export default function WalletPanel({ order, sandbox, onPaid }) {
             Une demande Mobile Money de {money(dep.amount)} t'a ete envoyee. Des qu'elle est validee, ton solde se met a jour tout seul.
           </Text>
           <ActivityIndicator style={{ marginTop: 8 }} color="#76D865" />
-          <Link label="Annuler l'attente" onPress={() => setDep(null)} />
+          <Link
+            label="Annuler l'attente"
+            onPress={() => {
+              setDep(null);
+              setNotice("Attente annulee. Tu peux relancer un depot quand tu veux.");
+            }}
+          />
         </View>
       ) : showDep ? (
         <View className="mt-3">
@@ -356,7 +397,7 @@ export default function WalletPanel({ order, sandbox, onPaid }) {
             <Text className="mt-1 text-[11px] text-muted">Mode test : choisis « Momo Test » et un numero de test FeexPay (ex : 64000001).</Text>
           ) : null}
 
-          {dErr ? <Text className="mt-2 text-[12px] text-red-600">{dErr}</Text> : null}
+          {dErr ? <Text className="mt-2 text-[12px] text-red-600">{frError(dErr)}</Text> : null}
           <Btn label="DEPOSER" onPress={submitDeposit} busy={dBusy} />
           <Text className="mt-2 text-center text-[11px] text-muted">
             Tu recevras une demande sur ton telephone : valide-la avec ton code Mobile Money. Securise par FeexPay.
