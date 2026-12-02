@@ -125,6 +125,12 @@ export async function feexStatus(env, reference) {
 export function humanReason(code) {
   const c = String(code || "").toUpperCase();
   if (!c) return "";
+  if (c.includes("LOW_BALANCE_OR_PAYEE_LIMIT")) {
+    return "Ton compte Mobile Money n'a pas assez de solde, ou a atteint sa limite de reception. Recharge-le ou augmente ta limite aupres de ton operateur, puis reessaie.";
+  }
+  if (c.includes("NOT_ACTIVE") || c.includes("SUSPEND") || c.includes("INACTIVE")) {
+    return "Ton compte Mobile Money n'est pas actif pour les paiements en ligne. Active-le aupres de ton operateur (ou leve le blocage), puis reessaie.";
+  }
   if (c.includes("LOW_BALANCE") || c.includes("INSUFFICIENT")) {
     return "Solde insuffisant sur ton compte Mobile Money. Recharge ton compte puis reessaie.";
   }
@@ -138,6 +144,9 @@ export function humanReason(code) {
     return "Numero Mobile Money invalide. Verifie le numero saisi.";
   }
   if (c.includes("OPERATOR") || c.includes("CHANNEL")) return "Operateur Mobile Money non pris en charge.";
+  if (c === "FAILED" || c.includes("FAILED") || c.includes("ERROR") || c.includes("UNKNOWN")) {
+    return "Le paiement a echoue chez ton operateur. Verifie ton solde et ton numero Mobile Money, puis relance le depot.";
+  }
   return "";
 }
 export const sbHeaders = (env) => ({
