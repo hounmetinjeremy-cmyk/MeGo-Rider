@@ -116,7 +116,8 @@ export async function feexStatus(env, reference) {
   const d = await r.json().catch(() => ({}));
   if (!r.ok) return { status: "UNKNOWN", amount: null, error: r.status };
   const amount = d && d.amount != null && Number.isFinite(Number(d.amount)) ? Number(d.amount) : null;
-  return { status: String((d && d.status) || "UNKNOWN").toUpperCase(), amount, error: null };
+  const reason = String((d && (d.reason || d.message || d.failure_reason || d.error_message)) || "").trim();
+  return { status: String((d && d.status) || "UNKNOWN").toUpperCase(), amount, error: null, reason };
 }
 
 

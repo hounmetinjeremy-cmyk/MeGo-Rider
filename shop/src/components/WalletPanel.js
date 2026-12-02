@@ -134,9 +134,15 @@ export default function WalletPanel({ order, sandbox, onPaid }) {
         setNotice("Depot recu : " + money(dep.amount) + " ajoutes a ton portefeuille.");
         return;
       }
-      if (Date.now() - dep.started > 5 * 60 * 1000) {
+      if (v.error || v.status === "FAILED" || v.status === "CANCELLED" || v.status === "CANCELED") {
+        // Refus / echec cote operateur : on arrete l'attente tout de suite.
         setDep(null);
-        setNotice("Le depot n'a pas ete confirme. Verifie ton telephone puis reessaie.");
+        setNotice(v.error || "Paiement refuse par l'operateur (solde insuffisant ou demande rejetee).");
+        return;
+      }
+      if (Date.now() - dep.started > 2 * 60 * 1000) {
+        setDep(null);
+        setNotice("Aucune confirmation recue sur ton telephone. Verifie que tu as valide la demande Mobile Money, puis reessaie.");
       }
     };
     const timer = setInterval(tick, 4000);

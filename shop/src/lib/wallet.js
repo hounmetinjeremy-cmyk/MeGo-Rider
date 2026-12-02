@@ -88,8 +88,12 @@ export async function verifyDeposit(depositId) {
       body: JSON.stringify({ deposit_id: depositId }),
     });
     const d = await r.json();
-    return { paid: !!(d && d.paid), status: (d && d.status) || "" };
+    return {
+      paid: !!(d && d.paid),
+      status: (d && d.status) || "",
+      error: (d && d.error) || "",
+    };
   } catch (e) {
-    return { paid: false, status: "" };
+    return { paid: false, status: "", error: "" };
   }
 }

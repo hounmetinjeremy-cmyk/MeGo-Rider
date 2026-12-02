@@ -30,7 +30,23 @@ export async function onRequestPost({ request, env }) {
   if (String(payload.type ?? "").toLowerCase() === "payout") return json({ received: true, ignored: "payout" });
 
   const status = String(payload.status ?? "").toUpperCase();
-  if (status !== "SUCCESSFUL") return json({ received: true, ignored: status || "statut" });
+  if (status !== "SUCCESSFUL") {
+    // Echec / annulation : on ferme le depot pour que l'ecran cesse d'attendre.
+    if (status === "FAILED" || status === "CANCELLED" || status === "CANCELED") {
+      const ref = String(payload.reference ?? "");
+      if (ref) {
+        await fetch(sbUrl(env, "/rest/v1/rpc/fail_deposit_ref"), {
+          method: "POST",
+          headers: sbHeaders(env),
+          body: JSON.stringify({
+            p_ref: ref,
+            p_error: String(payload.reason ?? payload.message ?? "Paiement refuse par l'operateur"),
+          }),
+        }).catch(() => {});
+      }
+    }
+    return json({ received: true, ignored: status || "statut" });
+  }
 
   const reference = String(payload.reference ?? "");
   if (!reference) return json({ error: "Reference manquante" }, 400);

@@ -7,6 +7,16 @@ export const onRequestOptions = () => CORS_PREFLIGHT();
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
+const FAILED_STATUS = new Set(["FAILED", "CANCELLED", "CANCELED", "REJECTED", "DECLINED", "EXPIRED", "ERROR"]);
+const FAILED_TEXT = {
+  FAILED: "Paiement refuse par l'operateur (solde insuffisant ou demande rejetee).",
+  CANCELLED: "Demande annulee sur ton telephone.",
+  CANCELED: "Demande annulee sur ton telephone.",
+  REJECTED: "Demande refusee par l'operateur.",
+  DECLINED: "Demande refusee par l'operateur.",
+  EXPIRED: "La demande a expire sans validation. Relance le depot.",
+  ERROR: "Erreur chez l'operateur pendant le paiement.",
+};
 async function rpcCall(env, fn, body) {
   const r = await fetch(sbUrl(env, `/rest/v1/rpc/${fn}`), { method: "POST", headers: sbHeaders(env), body: JSON.stringify(body) });
   return await r.json().catch(() => ({}));
@@ -34,7 +44,16 @@ export async function onRequestPost({ request, env }) {
       if (dep.status === "CONFIRMED") return json({ ok: true, paid: true });
       if (dep.status !== "PENDING" || !dep.ref) return json({ ok: true, paid: false });
       const f = await feexStatus(env, dep.ref);
-      if (f.status !== "SUCCESSFUL") return json({ ok: true, paid: false, status: f.status });
+      if (f.status !== "SUCCESSFUL") {
+        // Echec definitif chez FeexPay : on ferme le depot et on remonte le motif a l'ecran.
+        if (FAILED_STATUS.has(f.status)) {
+          const msg = f.reason || FAILED_TEXT[f.status] || "Paiement refuse par l'operateur";
+          await rpcCall(env, "fail_deposit", { p_deposit_id: depositId, p_error: msg });
+          return json({ ok: false, paid: false, status: f.status, error: msg }, 200);
+        }
+        // En attente (PENDING) ou FeexPay injoignable (UNKNOWN) : on continue d'attendre.
+        return json({ ok: true, paid: false, status: f.status, error: f.reason || null });
+      }
       const out = await rpcCall(env, "confirm_deposit_ref", { p_ref: String(dep.ref), p_amount: f.amount ?? Number(dep.amount) });
       return json({ ok: true, paid: !!(out && out.ok), status: "approved" });
     }
