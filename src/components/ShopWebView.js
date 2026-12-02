@@ -1,33 +1,40 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Modal, View, Text, Pressable, Platform, Linking, ActivityIndicator, SafeAreaView, StyleSheet } from "react-native";
 import { WebView } from "react-native-webview";
-import { getToken } from "../lib/session";
+import * as Location from "expo-location";
 
 // Ouvre une boutique A L'INTERIEUR de l'application (fenetre plein ecran), sans Chrome.
 // Les liens de la boutique (meme site) restent dedans ; WhatsApp, telephone, etc. s'ouvrent normalement.
+// La boutique a besoin de la position du client (calcul de la livraison) : on demande donc d'abord a Android
+// l'autorisation de localisation pour l'application, sinon la page web ne peut pas lire le GPS.
 export default function ShopWebView({ url, onClose }) {
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    if (!url || Platform.OS === "web") {
+      setReady(false);
+      return undefined;
+    }
+    let alive = true;
+    (async () => {
+      try {
+        await Location.requestForegroundPermissionsAsync();
+      } catch (e) {
+        // on ouvre quand meme la boutique : la page affichera un message d'aide
+      }
+      if (alive) setReady(true);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [url]);
+
   if (!url || Platform.OS === "web") return null;
   const origin = url.split("/").slice(0, 3).join("/");
 
-  // Compte connecte dans l'application (livreur) : la boutique l'utilise pour debiter son portefeuille.
-  let token = null;
-  try {
-    token = getToken("rider");
-  } catch (e) {}
-  const inject = token ? "window.__MEGO_TOKEN__ = " + JSON.stringify(String(token)) + "; true;" : "true;";
-
-  // Domaines qui doivent rester DANS l'application : la boutique, Supabase (donnees) et le paiement.
-  // Sans eux, la page de paiement s'ouvrait dans le navigateur du telephone et la commande ne se validait jamais.
-  const KEEP = ["supabase.co", "feexpay.me", "fedapay.com", "cinetpay.com", "pages.dev", "accounts.google.com", "gstatic.com", "googleapis.com"];
   const allow = (req) => {
     const u = (req && req.url) || "";
     if (u.indexOf(origin) === 0 || u === "about:blank") return true;
-    if (u.startsWith("https://")) {
-      try {
-        const host = u.replace(/^https:\/\//i, "").split(/[/?#]/)[0].toLowerCase();
-        if (KEEP.some((d) => host === d || host.endsWith("." + d))) return true;
-      } catch (e) {}
-    }
     Linking.openURL(u).catch(() => {});
     return false;
   };
@@ -40,21 +47,21 @@ export default function ShopWebView({ url, onClose }) {
             <Text style={s.backTxt}>{"\u2190  Retour"}</Text>
           </Pressable>
         </View>
-        <WebView
-          source={{ uri: url }}
-          style={{ flex: 1 }}
-          javaScriptEnabled
-          injectedJavaScriptBeforeContentLoaded={inject}
-          domStorageEnabled
-          thirdPartyCookiesEnabled
-          sharedCookiesEnabled
-          geolocationEnabled
-          onGeolocationPermissionsShowPrompt={(req, cb) => cb(true, false)}
-          setSupportMultipleWindows={false}
-          onShouldStartLoadWithRequest={allow}
-          startInLoadingState
-          renderLoading={() => <ActivityIndicator style={s.loader} size="large" color="#0a7d4b" />}
-        />
+        {ready ? (
+          <WebView
+            source={{ uri: url }}
+            style={{ flex: 1 }}
+            javaScriptEnabled
+            domStorageEnabled
+            geolocationEnabled
+            setSupportMultipleWindows={false}
+            onShouldStartLoadWithRequest={allow}
+            startInLoadingState
+            renderLoading={() => <ActivityIndicator style={s.loader} size="large" color="#0a7d4b" />}
+          />
+        ) : (
+          <ActivityIndicator style={s.loader} size="large" color="#0a7d4b" />
+        )}
       </SafeAreaView>
     </Modal>
   );

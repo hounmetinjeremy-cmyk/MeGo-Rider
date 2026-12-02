@@ -24,22 +24,38 @@ function Field({ label, value, set, placeholder, keyboard, multiline }) {
 }
 
 // Position GPS du client : sert a calculer automatiquement les frais de livraison
-// (distance entre la boutique et le client).
+// (distance entre la boutique et le client). Renvoie aussi la RAISON de l'echec pour afficher le bon message.
 function getPosition() {
   return new Promise((resolve) => {
-    const none = { lat: null, lng: null };
+    const fail = (reason) => resolve({ lat: null, lng: null, reason });
     try {
-      if (typeof navigator === "undefined" || !navigator.geolocation) return resolve(none);
-      navigator.geolocation.getCurrentPosition(
-        (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
-        () => resolve(none),
-        { timeout: 8000, maximumAge: 60000 }
-      );
+      if (typeof navigator === "undefined" || !navigator.geolocation) return fail("unsupported");
+      const ask = (opts, onFail) =>
+        navigator.geolocation.getCurrentPosition(
+          (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, reason: null }),
+          onFail,
+          opts
+        );
+      // 1) position rapide (reseau / dernier point connu), 2) sinon GPS precis, plus patient
+      ask({ enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 }, (e1) => {
+        if (e1 && e1.code === 1) return fail("denied");
+        ask({ enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }, (e2) =>
+          fail(e2 && e2.code === 1 ? "denied" : e2 && e2.code === 3 ? "timeout" : "unavailable")
+        );
+      });
     } catch (e) {
-      resolve(none);
+      fail("unavailable");
     }
   });
 }
+
+const GPS_HELP = {
+  denied:
+    "Ce site n'a pas l'autorisation d'utiliser ta position. Dans l'application MeGo : accepte la demande de localisation (sinon : Parametres du telephone > Applications > MeGo > Autorisations > Position > Autoriser). Dans un navigateur : appuie sur le cadenas a cote de l'adresse > Autorisations > Position > Autoriser.",
+  unavailable: "Position introuvable. Active la localisation precise (GPS) du telephone, sors a l'air libre et reessaie.",
+  timeout: "La position met trop de temps. Verifie que le GPS est active, puis reessaie.",
+  unsupported: "Cet appareil ne permet pas la localisation depuis cette page.",
+};
 
 export default function CheckoutScreen({ shop, cart, onBack, onPlaced, needGoogle, onGoogleToken }) {
   const [name, setName] = useState("");
@@ -71,7 +87,7 @@ export default function CheckoutScreen({ shop, cart, onBack, onPlaced, needGoogl
     const pos = await getPosition();
     if (pos.lat == null || pos.lng == null) {
       setQuote(null);
-      setQuoteErr("Position GPS indisponible : active la localisation de ton telephone.");
+      setQuoteErr(GPS_HELP[pos.reason] || GPS_HELP.unavailable);
       setQuoteBusy(false);
       return;
     }
