@@ -1,4 +1,4 @@
-import { json, CORS_PREFLIGHT, feexStatus, sbHeaders, sbUrl } from "../_shared.js";
+import { json, CORS_PREFLIGHT, feexStatus, humanReason, sbHeaders, sbUrl } from "../_shared.js";
 
 // POST /api/verify { order_id } ou { deposit_id } : filet de securite du webhook.
 // Demande a FeexPay si la transaction (commande ou depot) est reussie, et dans ce cas valide la commande / credite le portefeuille.
@@ -47,7 +47,7 @@ export async function onRequestPost({ request, env }) {
       if (f.status !== "SUCCESSFUL") {
         // Echec definitif chez FeexPay : on ferme le depot et on remonte le motif a l'ecran.
         if (FAILED_STATUS.has(f.status)) {
-          const msg = f.reason || FAILED_TEXT[f.status] || "Paiement refuse par l'operateur";
+          const msg = humanReason(f.reason) || FAILED_TEXT[f.status] || "Paiement refuse par l'operateur";
           await rpcCall(env, "fail_deposit", { p_deposit_id: depositId, p_error: msg });
           return json({ ok: false, paid: false, status: f.status, error: msg }, 200);
         }

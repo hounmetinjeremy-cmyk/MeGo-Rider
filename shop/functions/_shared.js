@@ -121,6 +121,25 @@ export async function feexStatus(env, reference) {
 }
 
 
+// Traduit les codes d'echec FeexPay en message lisible par l'utilisateur.
+export function humanReason(code) {
+  const c = String(code || "").toUpperCase();
+  if (!c) return "";
+  if (c.includes("LOW_BALANCE") || c.includes("INSUFFICIENT")) {
+    return "Solde insuffisant sur ton compte Mobile Money. Recharge ton compte puis reessaie.";
+  }
+  if (c.includes("LIMIT")) return "Plafond de transaction atteint sur ton compte Mobile Money.";
+  if (c.includes("NOT_ALLOWED") || c.includes("FORBIDDEN") || c.includes("BLOCKED")) {
+    return "Ton operateur refuse ce paiement. Contacte ton operateur Mobile Money.";
+  }
+  if (c.includes("CANCEL")) return "Tu as annule la demande sur ton telephone.";
+  if (c.includes("EXPIR") || c.includes("TIMEOUT")) return "La demande a expire sans validation. Relance le depot.";
+  if (c.includes("PHONE") || c.includes("NUMBER") || c.includes("MSISDN")) {
+    return "Numero Mobile Money invalide. Verifie le numero saisi.";
+  }
+  if (c.includes("OPERATOR") || c.includes("CHANNEL")) return "Operateur Mobile Money non pris en charge.";
+  return "";
+}
 export const sbHeaders = (env) => ({
   apikey: env.SUPABASE_SERVICE_ROLE_KEY,
   Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
