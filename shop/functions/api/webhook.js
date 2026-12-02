@@ -7,11 +7,13 @@ import { json, feexMode, feexStatus, sbHeaders, sbUrl, safeEqual } from "../_sha
 // FeexPay envoie le statut final une seule fois. Avant de valider une commande, un depot de portefeuille ou un
 // abonnement IA, on RE-VERIFIE la transaction chez FeexPay (statut + montant).
 export async function onRequestPost({ request, env }) {
-  const secret = env.FEEXPAY_WEBHOOK_SECRET;
+  const secret = String(env.FEEXPAY_WEBHOOK_SECRET ?? "").trim();
   if (!secret || !env.FEEXPAY_API_KEY) return json({ error: "Secrets FeexPay non configures" }, 500);
 
-  const auth = request.headers.get("authorization") ?? "";
-  if (!safeEqual(auth, `Bearer ${secret}`)) return json({ error: "Non autorise" }, 401);
+  // Authentification : en-tete "Authorization: Bearer <FEEXPAY_WEBHOOK_SECRET>".
+  // On nettoie les espaces/retours a la ligne eventuels avant de comparer (comparaison a temps constant).
+  const auth = String(request.headers.get("authorization") ?? "").trim();
+  if (!auth || !safeEqual(auth, `Bearer ${secret}`)) return json({ error: "Non autorise" }, 401);
 
   let payload;
   try {
