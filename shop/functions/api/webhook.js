@@ -1,4 +1,4 @@
-import { json, feexMode, feexStatus, sbHeaders, sbUrl, safeEqual } from "../_shared.js";
+import { json, feexMode, feexStatus, humanReason, sbHeaders, sbUrl, safeEqual } from "../_shared.js";
 
 // POST /api/webhook : webhook FeexPay.
 // A declarer dans le tableau de bord FeexPay > Webhooks : https://<ton-site>/api/webhook
@@ -32,7 +32,8 @@ export async function onRequestPost({ request, env }) {
   const status = String(payload.status ?? "").toUpperCase();
   if (status !== "SUCCESSFUL") {
     // Echec / annulation : on ferme le depot pour que l'ecran cesse d'attendre.
-    if (status === "FAILED" || status === "CANCELLED" || status === "CANCELED") {
+    const reasonTxt = humanReason(payload.reason ?? payload.message ?? "");
+    if (status === "FAILED" || status === "CANCELLED" || status === "CANCELED" || reasonTxt) {
       const ref = String(payload.reference ?? "");
       if (ref) {
         await fetch(sbUrl(env, "/rest/v1/rpc/fail_deposit_ref"), {
@@ -40,7 +41,7 @@ export async function onRequestPost({ request, env }) {
           headers: sbHeaders(env),
           body: JSON.stringify({
             p_ref: ref,
-            p_error: String(payload.reason ?? payload.message ?? "Paiement refuse par l'operateur"),
+            p_error: reasonTxt || String(payload.reason ?? payload.message ?? "Paiement refuse par l'operateur"),
           }),
         }).catch(() => {});
       }

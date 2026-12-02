@@ -47,6 +47,12 @@ export async function onRequestPost({ request, env }) {
       if (dep.status !== "PENDING" || !dep.ref) return json({ ok: true, paid: false });
       const f = await feexStatus(env, dep.ref);
       if (f.status !== "SUCCESSFUL") {
+        // Motif d'echec explicite renvoye par l'operateur (ex. MTN : solde insuffisant) meme si le statut reste PENDING.
+        const reasonMsg = humanReason(f.reason);
+        if (reasonMsg) {
+          await rpcCall(env, "fail_deposit", { p_deposit_id: depositId, p_error: reasonMsg });
+          return json({ ok: false, paid: false, status: f.status, error: reasonMsg }, 200);
+        }
         // Echec definitif chez FeexPay : on ferme le depot et on remonte le motif a l'ecran.
         if (FAILED_STATUS.has(f.status)) {
           const msg = humanReason(f.reason) || FAILED_TEXT[f.status] || "Paiement refuse par l'operateur";
