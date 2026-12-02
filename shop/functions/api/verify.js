@@ -7,6 +7,8 @@ export const onRequestOptions = () => CORS_PREFLIGHT();
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
+// Au dela de ce delai sans reponse de l'operateur, on ferme le depot avec un message clair.
+const WAIT_MAX_SEC = 180;
 const FAILED_STATUS = new Set(["FAILED", "CANCELLED", "CANCELED", "REJECTED", "DECLINED", "EXPIRED", "ERROR"]);
 const FAILED_TEXT = {
   FAILED: "Paiement refuse par l'operateur (solde insuffisant ou demande rejetee).",
@@ -39,7 +41,7 @@ export async function onRequestPost({ request, env }) {
     if (body.deposit_id !== undefined) {
       const depositId = String(body.deposit_id ?? "");
       if (!UUID.test(depositId)) return json({ ok: false, error: "deposit_id invalide" }, 400);
-      const dep = await readOne(env, `/rest/v1/deposits?id=eq.${depositId}&select=status,ref,amount&limit=1`);
+      const dep = await readOne(env, `/rest/v1/deposits?id=eq.${depositId}&select=status,ref,amount,created_at&limit=1`);
       if (!dep) return json({ ok: false, error: "Depot introuvable" }, 404);
       if (dep.status === "CONFIRMED") return json({ ok: true, paid: true });
       if (dep.status !== "PENDING" || !dep.ref) return json({ ok: true, paid: false });
@@ -51,7 +53,15 @@ export async function onRequestPost({ request, env }) {
           await rpcCall(env, "fail_deposit", { p_deposit_id: depositId, p_error: msg });
           return json({ ok: false, paid: false, status: f.status, error: msg }, 200);
         }
-        // En attente (PENDING) ou FeexPay injoignable (UNKNOWN) : on continue d'attendre.
+        // En attente (PENDING) ou FeexPay injoignable (UNKNOWN) : on attend, mais pas indefiniment.
+        const age = (Date.now() - Date.parse(dep.created_at || 0)) / 1000;
+        if (Number.isFinite(age) && age > WAIT_MAX_SEC) {
+          const msg = f.status === "PENDING"
+            ? "Aucune confirmation recue sur ton telephone : la demande Mobile Money a expire. Relance le depot."
+            : "FeexPay n'a pas confirme la demande dans le delai. Si tu as ete debite, contacte le support avec la reference " + String(dep.ref) + ".";
+          await rpcCall(env, "fail_deposit", { p_deposit_id: depositId, p_error: msg });
+          return json({ ok: false, paid: false, status: f.status, error: msg }, 200);
+        }
         return json({ ok: true, paid: false, status: f.status, error: f.reason || null });
       }
       const out = await rpcCall(env, "confirm_deposit_ref", { p_ref: String(dep.ref), p_amount: f.amount ?? Number(dep.amount) });

@@ -141,10 +141,11 @@ export default function WalletPanel({ order, sandbox, onPaid }) {
         setDErr(v.error || "Paiement refuse par l'operateur (solde insuffisant ou demande rejetee).");
         return;
       }
-      if (Date.now() - dep.started > 2 * 60 * 1000) {
+      if (Date.now() - dep.started > 3 * 60 * 1000) {
+        // Delai depasse : on arrete d'attendre et on explique quoi faire.
         setDep(null);
         setShowDep(true);
-        setDErr("Aucune confirmation recue sur ton telephone. Verifie que tu as valide la demande Mobile Money, puis reessaie.");
+        setDErr("Aucune confirmation recue sur ton telephone (delai de 3 min depasse). Verifie que tu as valide la demande Mobile Money, puis relance le depot.");
       }
     };
     const timer = setInterval(tick, 4000);
