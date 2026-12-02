@@ -1,13 +1,14 @@
 # MeGo-Rider — notes
 ## But
-Un SEUL APK MeGo : connexion Google, puis choix Vendeur / Livreur (RoleSelect).
+Un SEUL APK MeGo (Vendeur + Livreur, choix du role) + paiements FeexPay en mode LIVE.
 ## Fait
-- Separation en 2 APK annulee : `git revert b96aa09` (commit 723899e) + suppression de `.github/workflows/build-apk-vendor.yml` et du dossier `apk/`.
-- Arborescence d'origine restauree : `AppShell.js` (racine, monte par `index.js`), `App.js` (livreur), `vendor/App.js` (vendeur), `src/screens/RoleSelect.js`.
-- `metro.config.js` racine conserve tel quel (nativewind + global.css), c'est celui du build unique.
-- Workflow unique `.github/workflows/build-apk.yml` : build + release `apk-latest`.
+- APK unique restaure (revert b96aa09), dossier `apk/` et workflow vendeur supprimes.
+- FeexPay LIVE configure sur Cloudflare Pages projet `mego-shop` (prod + preview) :
+  FEEXPAY_API_KEY (secret_text), FEEXPAY_SHOP_ID=qxCcZnXj8NZx3Gr, FEEXPAY_MODE=live.
+- Redeploiement force (deployment cca2e860) : /api/health renvoie mode=live.
 ## Reste a faire
-- Build APK unique OK (run 46497898458, 19h49) : release apk-latest, mego-rider.apk 64,6 Mo.
+- Secrets manquants signales par /api/health : SUPABASE_SERVICE_ROLE_KEY, FEEXPAY_WEBHOOK_SECRET, OPENROUTER_API_KEY.
+- Build APK GitHub Actions en echec sur "Install dependencies" (npm E404) — a corriger.
 ## Chemins utiles
-- `AppShell.js`, `index.js`, `App.js`, `vendor/App.js`, `src/screens/RoleSelect.js`
-- `.github/workflows/build-apk.yml`
+- Cloudflare Pages `mego-shop` (site + fonctions /api), `mego-vendor`, `mego-rider`
+- `shop/functions/_shared.js`, `shop/functions/api/health.js`
