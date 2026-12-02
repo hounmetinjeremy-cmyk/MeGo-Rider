@@ -8,7 +8,8 @@ export const onRequestOptions = () => CORS_PREFLIGHT();
 const UUID = /^[0-9a-f-]{36}$/i;
 
 // Au dela de ce delai sans reponse de l'operateur, on ferme le depot avec un message clair.
-const WAIT_MAX_SEC = 180;
+// MTN ne renvoie parfois ni SMS ni motif d'echec quand le solde est insuffisant : FeexPay reste PENDING.
+const WAIT_MAX_SEC = 90;
 const FAILED_STATUS = new Set(["FAILED", "CANCELLED", "CANCELED", "REJECTED", "DECLINED", "EXPIRED", "ERROR"]);
 const FAILED_TEXT = {
   FAILED: "Paiement refuse par l'operateur (solde insuffisant ou demande rejetee).",
@@ -63,7 +64,7 @@ export async function onRequestPost({ request, env }) {
         const age = (Date.now() - Date.parse(dep.created_at || 0)) / 1000;
         if (Number.isFinite(age) && age > WAIT_MAX_SEC) {
           const msg = f.status === "PENDING"
-            ? "Aucune confirmation recue sur ton telephone : la demande Mobile Money a expire. Relance le depot."
+            ? "Aucune confirmation recue de l'operateur. Verifie que ton solde Mobile Money est suffisant et que ton compte est actif, puis relance le depot."
             : "FeexPay n'a pas confirme la demande dans le delai. Si tu as ete debite, contacte le support avec la reference " + String(dep.ref) + ".";
           await rpcCall(env, "fail_deposit", { p_deposit_id: depositId, p_error: msg });
           return json({ ok: false, paid: false, status: f.status, error: msg }, 200);
