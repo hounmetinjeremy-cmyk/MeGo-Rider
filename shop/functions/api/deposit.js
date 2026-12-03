@@ -1,9 +1,11 @@
-import { json, CORS_PREFLIGHT, ALLOWED, mobilePush, sbHeaders, sbUrl } from "../_shared.js";
+import { json, CORS_PREFLIGHT, sbHeaders, sbUrl } from "../_shared.js";
 import { frenchReason } from "../_reasons.js";
+import { depositChannel, depositPhone, pushDeposit } from "../_channels.js";
 
 // POST /api/deposit { token, amount, country, operator, phone } : depot dans le portefeuille (client, vendeur ou livreur)
 // par Mobile Money FeexPay. Le jeton de session identifie le portefeuille ; la base verifie le jeton et le montant
 // (500 a 500 000 F). Le credit du solde n'a lieu qu'apres confirmation de FeexPay (webhook ou /api/verify).
+// Pays et operateurs acceptes : voir _channels.js.
 export const onRequestOptions = () => CORS_PREFLIGHT();
 
 // Garde la raison d'un echec sur le depot (colonne deposits.error) : visible dans la base, sans fouiller les logs.
@@ -31,8 +33,8 @@ export async function onRequestPost({ request, env }) {
 
     if (!token || token.length > 200) return json({ ok: false, error: "Connecte-toi a ton portefeuille" }, 401);
     if (!(amount >= 500 && amount <= 500000)) return json({ ok: false, error: "Depot entre 500 et 500 000 F" }, 400);
-    if (!ALLOWED[country] || !ALLOWED[country].includes(operator)) return json({ ok: false, error: "Pays ou operateur invalide" }, 400);
-    if (phone.length < 8 || phone.length > 13) return json({ ok: false, error: "Numero de telephone invalide" }, 400);
+    if (!depositChannel(env, country, operator)) return json({ ok: false, error: "Pays ou operateur invalide" }, 400);
+    if (!depositPhone(country, phone)) return json({ ok: false, error: "Numero de telephone invalide" }, 400);
 
     // 1) la base cree le depot (verifie le jeton et le montant)
     const sr = await fetch(sbUrl(env, "/rest/v1/rpc/start_deposit"), {
@@ -46,7 +48,7 @@ export async function onRequestPost({ request, env }) {
     // 2) demande Mobile Money envoyee sur le telephone
     let txRef;
     try {
-      txRef = await mobilePush(env, {
+      txRef = await pushDeposit(env, {
         amount: Math.round(Number(sd.amount)),
         description: "Depot portefeuille MeGo",
         phone,
