@@ -1,10 +1,10 @@
 import { humanReason } from "./_shared.js";
 
-// Message en francais clair pour le client, a partir de ce que FeexPay ou l'operateur renvoie
+// Message en francais clair pour le client, a partir de ce que le service de paiement ou l'operateur renvoie
 // (texte brut en anglais ou code). Sert pour les refus immediats, au moment d'envoyer la demande.
-// 1) codes de la page "Codes d'erreur" de FeexPay et motifs MTN que humanReason ne couvrait pas ;
+// 1) codes de la page "Codes d'erreur" du prestataire et motifs MTN que humanReason ne couvrait pas ;
 // 2) sinon humanReason (_shared.js), qui gere deja les autres libelles (solde insuffisant, plafond, compte inactif...) ;
-// 3) sinon le texte tel quel.
+// 3) sinon le texte tel quel, SAUF s'il cite le nom du prestataire : le client ne le voit jamais.
 const RULES = [
   [/NOT_ENOUGH_FUNDS|NOT_ENOUGH_BALANCE/, "Solde insuffisant sur ton compte Mobile Money. Recharge ton compte puis reessaie."],
   [/PAYER_NOT_FOUND/, "Numero Mobile Money introuvable. Verifie le numero saisi."],
@@ -21,6 +21,8 @@ const RULES = [
   ],
 ];
 
+const NEUTRAL = "Le paiement a echoue. Reessaie dans un instant ou contacte le support MeGo.";
+
 export function frenchReason(raw) {
   const text = String(raw || "").trim();
   if (!text) return "";
@@ -28,5 +30,6 @@ export function frenchReason(raw) {
   for (const [re, msg] of RULES) {
     if (re.test(c)) return msg;
   }
-  return humanReason(text) || text;
+  const out = humanReason(text) || text;
+  return /feex ?pay/i.test(out) ? NEUTRAL : out;
 }
