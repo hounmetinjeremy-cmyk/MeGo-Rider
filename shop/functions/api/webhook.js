@@ -72,6 +72,24 @@ export async function onRequestPost({ request, env }) {
   let res = await call("confirm_payment_ref");
   // 2) sinon : depot dans un portefeuille ?
   if (notFound(res, "Aucune commande")) res = await call("confirm_deposit_ref");
+
+  // 2 bis) depot fait par le checkout FeexPay : la reference n'est pas encore rattachee au depot (le client a pu fermer
+  // l'appli avant le retour du widget). Le depot est retrouve grace a la description "dep<identifiant>" envoyee au widget.
+  // Le montant paye doit etre identique a celui du depot (verifie par confirm_deposit_ref), et une reference ne sert qu'une fois.
+  if (notFound(res, "Aucun depot")) {
+    const m = /^dep([0-9a-f]{32})$/i.exec(String(payload.description ?? "").trim());
+    if (m) {
+      const id = m[1].replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+      const ar = await fetch(sbUrl(env, "/rest/v1/rpc/attach_deposit"), {
+        method: "POST",
+        headers: sbHeaders(env),
+        body: JSON.stringify({ p_deposit_id: id, p_ref: reference }),
+      });
+      const att = await ar.json().catch(() => ({}));
+      if (att && att.ok === true) res = await call("confirm_deposit_ref");
+    }
+  }
+
   // 3) sinon : abonnement de l'assistant IA ?
   if (notFound(res, "Aucun depot")) res = await call("confirm_ai_subscription");
   return json({ received: true, result: res.out }, res.ok ? 200 : 500);
