@@ -17,18 +17,20 @@ import {
 const KIND = { customer: "Client", vendor: "Vendeur", rider: "Livreur" };
 const QUICK = [1000, 2000, 5000, 10000];
 
-// Messages d'erreur des operateurs / FeexPay (souvent en anglais) : affiches en francais clair.
+// Messages d'erreur des operateurs et du service de paiement (souvent en anglais) : affiches en francais clair.
 // Meme traitement pour MTN, Moov, Celtiis, etc. Un message inconnu est affiche tel quel.
+// Le nom du prestataire de paiement n'est JAMAIS affiche a l'utilisateur.
 function frError(msg) {
-  const m = String(msg || "").trim();
+  let m = String(msg || "").trim();
   if (!m) return "";
+  m = m.replace(/feex ?pay/gi, "le service de paiement");
   const l = m.toLowerCase();
   if (/insufficient|not enough (balance|funds)|low balance/.test(l)) return "Solde insuffisant";
   if (/invalid (phone|number|msisdn)|wrong number/.test(l)) return "Numero Mobile Money invalide";
   if (/time ?out|timed out|expired/.test(l)) return "Delai depasse : la demande a expire";
   if (/cancel/.test(l)) return "Demande annulee";
   if (/declin|reject|denied|not allowed|unauthori[sz]ed/.test(l)) return "Demande refusee par l'operateur";
-  return m;
+  return m.charAt(0).toUpperCase() + m.slice(1);
 }
 
 // Petits composants definis HORS de l'ecran (sinon les champs perdent le focus a chaque lettre tapee).
@@ -111,7 +113,7 @@ function CountryPicker({ visible, onClose, countries, selected, onSelect }) {
 /**
  * Portefeuille MeGo, pour tout le monde (client, vendeur, livreur, visiteur venu d'un lien partage) :
  * 1) on cree / on ouvre son portefeuille (numero + code secret) ;
- * 2) on y DEPOSE de l'argent par Mobile Money (FeexPay) ;
+ * 2) on y DEPOSE de l'argent par Mobile Money ;
  * 3) la boutique PRELEVE ensuite sur le solde. Si `order` est donne, le bouton PAYER debite la commande.
  * Aucune permission du vendeur n'est necessaire : le portefeuille est independant de la boutique.
  */
@@ -172,7 +174,7 @@ export default function WalletPanel({ order, sandbox, onPaid }) {
     };
   }, [token, refresh]);
 
-  // Apres un depot : on interroge FeexPay toutes les 4 s jusqu'a la confirmation.
+  // Apres un depot : on interroge le service de paiement toutes les 4 s jusqu'a la confirmation.
   // Meme comportement pour tous les operateurs (MTN, Moov...) : une erreur reseau ne bloque jamais
   // l'attente, et le delai de 3 min est toujours verifie, meme si la verification echoue.
   useEffect(() => {
@@ -316,7 +318,7 @@ export default function WalletPanel({ order, sandbox, onPaid }) {
       <View className="mt-4 rounded-2xl bg-white p-4">
         <Text className="text-[15px] font-extrabold text-ink">Mon portefeuille MeGo</Text>
         <Text className="mt-1 mb-3 text-[12px] text-muted">
-          Pour payer, charge d'abord ton portefeuille par Mobile Money (FeexPay) : la boutique preleve ensuite sur ton solde.
+          Pour payer, charge d'abord ton portefeuille par Mobile Money : la boutique preleve ensuite sur ton solde.
           {aMode === "register" ? " Cree-le en quelques secondes avec ton numero." : ""}
         </Text>
         {aMode === "register" ? <Input value={aName} onChangeText={setAName} placeholder="Ton nom" /> : null}
@@ -329,7 +331,7 @@ export default function WalletPanel({ order, sandbox, onPaid }) {
           secure
           maxLength={6}
         />
-        {aErr ? <Text className="text-[12px] text-red-600">{aErr}</Text> : null}
+        {aErr ? <Text className="text-[12px] text-red-600">{frError(aErr)}</Text> : null}
         <Btn label={aMode === "register" ? "CREER MON PORTEFEUILLE" : "ME CONNECTER"} onPress={submitAuth} busy={aBusy} />
         <Link
           label={aMode === "register" ? "J'ai deja un portefeuille : me connecter" : "Pas de portefeuille ? En creer un"}
@@ -436,13 +438,13 @@ export default function WalletPanel({ order, sandbox, onPaid }) {
             />
           </View>
           {sandbox ? (
-            <Text className="mt-1 text-[11px] text-muted">Mode test : choisis « Momo Test » et un numero de test FeexPay (ex : 64000001).</Text>
+            <Text className="mt-1 text-[11px] text-muted">Mode test : choisis « Momo Test » et un numero de test (ex : 64000001).</Text>
           ) : null}
 
           {dErr ? <Text className="mt-2 text-[12px] text-red-600">{frError(dErr)}</Text> : null}
           <Btn label="DEPOSER" onPress={submitDeposit} busy={dBusy} />
           <Text className="mt-2 text-center text-[11px] text-muted">
-            Tu recevras une demande sur ton telephone : valide-la avec ton code Mobile Money. Securise par FeexPay.
+            Tu recevras une demande sur ton telephone : valide-la avec ton code Mobile Money. Paiement securise.
           </Text>
           <Link label="Annuler" onPress={() => setShowDep(false)} />
         </View>
