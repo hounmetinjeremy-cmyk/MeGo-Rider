@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { View, Text, Pressable, TextInput, ActivityIndicator } from "react-native";
+import { View, Text, Pressable, TextInput, ActivityIndicator, Modal, ScrollView } from "react-native";
 import { money } from "../lib/shop";
 import { COUNTRIES } from "../lib/countries";
 import {
@@ -70,6 +70,44 @@ function Link({ label, onPress }) {
   );
 }
 
+// Choix du pays : une liste propre en bas d'ecran (drapeau, nom, operateurs, indicatif),
+// au lieu de pastilles en vrac. Fonctionne avec 6 pays comme avec 15.
+function CountryPicker({ visible, onClose, countries, selected, onSelect }) {
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable onPress={onClose} style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.45)" }}>
+        <Pressable
+          onPress={() => {}}
+          style={{ maxHeight: "75%", backgroundColor: "#FFFFFF", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 28 }}
+        >
+          <View style={{ alignSelf: "center", width: 40, height: 4, borderRadius: 2, backgroundColor: "#D1D5DB", marginBottom: 12 }} />
+          <Text className="mb-2 text-[16px] font-extrabold text-ink">Choisis ton pays</Text>
+          <ScrollView>
+            {countries.map((c) => {
+              const active = c.id === selected;
+              return (
+                <Pressable
+                  key={c.id}
+                  onPress={() => onSelect(c)}
+                  className={`mb-1 flex-row items-center rounded-xl px-3 py-3 active:opacity-80 ${active ? "bg-primary-soft" : ""}`}
+                >
+                  <Text style={{ fontSize: 24, marginRight: 12 }}>{c.flag}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text className="text-[15px] font-bold text-ink">{c.name}</Text>
+                    <Text className="text-[12px] text-muted">{c.ops.map((o) => o[0]).join(", ")}</Text>
+                  </View>
+                  <Text className="text-[13px] font-semibold text-muted">+{c.dial}</Text>
+                  {active ? <Text style={{ marginLeft: 10, fontSize: 16, color: "#16A34A", fontWeight: "800" }}>{"\u2713"}</Text> : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
 /**
  * Portefeuille MeGo, pour tout le monde (client, vendeur, livreur, visiteur venu d'un lien partage) :
  * 1) on cree / on ouvre son portefeuille (numero + code secret) ;
@@ -99,6 +137,7 @@ export default function WalletPanel({ order, sandbox, onPaid }) {
   const [dBusy, setDBusy] = useState(false);
   const [dErr, setDErr] = useState("");
   const [dep, setDep] = useState(null);
+  const [pickCountry, setPickCountry] = useState(false);
 
   const [pBusy, setPBusy] = useState(false);
   const [pErr, setPErr] = useState("");
@@ -229,6 +268,15 @@ export default function WalletPanel({ order, sandbox, onPaid }) {
   const country = COUNTRIES.find((c) => c.id === cid) || COUNTRIES[0];
   const ops = sandbox ? [...country.ops, ["Momo Test", "momo_test"]] : country.ops;
 
+  const chooseCountry = (c) => {
+    setCid(c.id);
+    // un seul operateur dans ce pays : il est choisi tout de suite
+    setOp(c.ops.length === 1 && !sandbox ? c.ops[0][1] : "");
+    setDPhone("");
+    setDErr("");
+    setPickCountry(false);
+  };
+
   const submitDeposit = async () => {
     setDErr("");
     const amt = Math.round(Number(String(amount).replace(/\D/g, "")));
@@ -353,21 +401,15 @@ export default function WalletPanel({ order, sandbox, onPaid }) {
           <Input value={amount} onChangeText={setAmount} placeholder="Montant (500 a 500 000 F)" keyboardType="number-pad" />
 
           <Text className="text-[12px] font-bold text-muted">Ton pays</Text>
-          <View className="mt-2 flex-row flex-wrap">
-            {COUNTRIES.map((c) => (
-              <Pressable
-                key={c.id}
-                onPress={() => {
-                  setCid(c.id);
-                  setOp("");
-                  setDPhone("");
-                }}
-                className={`mb-2 mr-2 rounded-xl border px-3 py-2 ${cid === c.id ? "border-primary bg-primary-soft" : "border-line bg-white"}`}
-              >
-                <Text className="text-[13px] font-semibold text-ink">{c.flag} +{c.dial}</Text>
-              </Pressable>
-            ))}
-          </View>
+          <Pressable
+            onPress={() => setPickCountry(true)}
+            className="mb-3 mt-2 flex-row items-center rounded-xl border border-line bg-white px-3 py-3 active:opacity-80"
+          >
+            <Text style={{ fontSize: 22, marginRight: 10 }}>{country.flag}</Text>
+            <Text className="flex-1 text-[15px] font-semibold text-ink">{country.name}</Text>
+            <Text className="mr-2 text-[13px] text-muted">+{country.dial}</Text>
+            <Text className="text-[14px] text-muted">{"\u25BE"}</Text>
+          </Pressable>
 
           <Text className="text-[12px] font-bold text-muted">Ton operateur</Text>
           <View className="mt-2 flex-row flex-wrap">
@@ -429,6 +471,14 @@ export default function WalletPanel({ order, sandbox, onPaid }) {
           )}
         </View>
       )}
+
+      <CountryPicker
+        visible={pickCountry}
+        onClose={() => setPickCountry(false)}
+        countries={COUNTRIES}
+        selected={cid}
+        onSelect={chooseCountry}
+      />
     </View>
   );
 }
