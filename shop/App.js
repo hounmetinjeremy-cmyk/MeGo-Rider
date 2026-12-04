@@ -26,8 +26,8 @@ async function rpc(name, body) {
   return r.json();
 }
 
-// Paiement Mobile Money FeexPay DANS l'application : la fonction Cloudflare Pages /api/checkout cree la transaction
-// (le montant vient de la base) et envoie la demande sur le telephone du client. Les cles FeexPay restent dans les secrets Cloudflare.
+// Paiement Mobile Money DANS l'application : la fonction Cloudflare Pages /api/checkout cree la transaction
+// (le montant vient de la base) et envoie la demande sur le telephone du client. Les cles du service de paiement restent dans les secrets Cloudflare.
 async function startMobilePayment(serverUrl, orderId, { country, operator, phone }) {
   try {
     const r = await fetch(serverUrl.replace(/\/+$/, "") + "/checkout", {
@@ -224,8 +224,11 @@ function ShopApp() {
 
     setOrderId(res.order_id);
     setCart({});
-    if (cfg && cfg.provider === "fedapay" && cfg.test !== true && cfg.server) {
-      // Paiement reel : ecran pays / operateur / numero, puis validation sur le telephone
+    // Le fournisseur de paiement configure dans la base peut etre "feexpay" (actuel) ou "fedapay" (ancien) :
+    // dans les deux cas c'est le vrai paiement. Avant, seul "fedapay" etait reconnu, donc avec "feexpay" l'ecran de
+    // paiement n'apparaissait jamais et la commande restait bloquee sur "Paiement en attente".
+    if (cfg && (cfg.provider === "feexpay" || cfg.provider === "fedapay") && cfg.test !== true && cfg.server) {
+      // Paiement reel : ecran portefeuille (depot Mobile Money, puis paiement de la commande)
       setServerUrl(cfg.server);
       setSandbox(cfg.sandbox === true);
       setPayOrderInfo({ order_id: res.order_id, total: res.total, code: res.code });
